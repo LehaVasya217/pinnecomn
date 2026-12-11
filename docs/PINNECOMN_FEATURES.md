@@ -38,3 +38,10 @@ An empty key intentionally disables CurseForge API integration; the local proxy 
 
 
 The implementation is event-driven from `ResourceDownloadTask::downloadSucceeded()`; there is no filesystem watcher for the mods folders.
+
+
+## Windows build
+
+The \`.github/workflows/pinnecomn-windows.yml\` workflow builds the x64 MSVC Release configuration and uploads three GitHub Actions artifacts: the standard install package, the portable package, and the installer. It runs on pushes to \`feature/sync-proxy-modern-ui\` that modify launcher/build sources.
+
+GitHub Actions must be enabled for the fork. If a push does not create a workflow run, enable Actions in the repository's **Settings → Actions → General**, then push a new commit to the feature branch.
