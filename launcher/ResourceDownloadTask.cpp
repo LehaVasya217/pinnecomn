@@ -71,8 +71,9 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
     if (auto* modFolder = dynamic_cast<ModFolderModel*>(m_pack_model)) {
         if (auto* instance = modFolder->instance()) {
             if (auto* syncService = APPLICATION->findChild<InstanceSyncService*>()) {
-                if (syncService->isEnabled() && syncService->hasLinkedInstance(instance->id()))
+                if (syncService->isEnabled() && syncService->hasLinkedInstance(instance->id())) {
                     m_syncSourceInstanceId = instance->id();
+                }
             }
         }
     }

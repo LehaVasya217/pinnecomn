@@ -179,8 +179,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     ));
 
     auto* syncService = APPLICATION->findChild<InstanceSyncService*>();
-    if (!syncService)
+    if (syncService == nullptr) {
         syncService = new InstanceSyncService(APPLICATION->instances(), APPLICATION->settings(), APPLICATION);
+    }
 
     auto* syncInstancesAction = new QAction(QIcon::fromTheme("emblem-shared"), tr("Synchronized mod lists…"), this);
     ui->fileMenu->addSeparator();
@@ -191,8 +192,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     });
 
     auto* localProxyManager = APPLICATION->findChild<LocalProxyManager*>();
-    if (!localProxyManager)
+    if (localProxyManager == nullptr) {
         localProxyManager = new LocalProxyManager(APPLICATION->network(), APPLICATION->settings(), APPLICATION);
+    }
     auto* localProxyAction = new QAction(QIcon::fromTheme("network-server"), tr("Local download proxy…"), this);
     ui->fileMenu->addAction(localProxyAction);
     connect(localProxyAction, &QAction::triggered, this, [this, localProxyManager] {
@@ -535,8 +537,9 @@ MainWindow::~MainWindow() {}
 void MainWindow::showEvent(QShowEvent* event)
 {
     QMainWindow::showEvent(event);
-    if (m_hasAnimatedShow || isMinimized())
+    if (m_hasAnimatedShow || isMinimized()) {
         return;
+    }
 
     m_hasAnimatedShow = true;
     setWindowOpacity(0.0);

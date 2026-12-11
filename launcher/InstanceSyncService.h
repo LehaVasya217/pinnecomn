@@ -50,10 +50,11 @@ private:
     void saveGroups();
     void loadSyncedHashes();
     void saveSyncedHashes();
-    QByteArray hashFile(const QString& path) const;
-    bool copyVerifiedFile(const QString& sourcePath, const QString& destinationPath,
-                          const QByteArray& expectedHash, QString* error) const;
-    QString syncedHashKey(const QString& targetId, const QString& fileName) const;
+
+    static QByteArray hashFile(const QString& path);
+    static bool copyVerifiedFile(const QString& sourcePath, const QString& destinationPath,
+                                 const QByteArray& expectedHash, QString* error);
+    static QString syncedHashKey(const QString& targetId, const QString& fileName);
     QStringList membersFor(const QString& instanceId) const;
 
     InstanceList* m_instances = nullptr;

@@ -3,6 +3,7 @@
 
 #include "BaseInstance.h"
 #include "InstanceList.h"
+#include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 
 #include <QCryptographicHash>
@@ -32,23 +33,27 @@ InstanceSyncService::InstanceSyncService(InstanceList* instances, SettingsObject
 QStringList InstanceSyncService::instanceIds() const
 {
     QStringList ids;
-    if (!m_instances)
+    if (m_instances == nullptr) {
         return ids;
+    }
 
     ids.reserve(m_instances->count());
     for (int i = 0; i < m_instances->count(); ++i) {
-        if (auto* instance = m_instances->at(i))
+        if (auto* instance = m_instances->at(i)) {
             ids.append(instance->id());
+        }
     }
     return ids;
 }
 
 QString InstanceSyncService::instanceName(const QString& id) const
 {
-    if (!m_instances)
+    if (m_instances == nullptr) {
         return id;
-    if (auto* instance = m_instances->getInstanceById(id))
+    }
+    if (auto* instance = m_instances->getInstanceById(id)) {
         return instance->name();
+    }
     return id;
 }
 
@@ -59,12 +64,14 @@ QList<QStringList> InstanceSyncService::groups() const
 
 void InstanceSyncService::setEnabled(bool enabled)
 {
-    if (m_enabled == enabled)
+    if (m_enabled == enabled) {
         return;
+    }
 
     m_enabled = enabled;
-    if (m_settings)
+    if (m_settings != nullptr) {
         m_settings->set(QStringLiteral("PinnecomnSyncEnabled"), enabled);
+    }
     emit enabledChanged(enabled);
 }
 
@@ -75,14 +82,17 @@ bool InstanceSyncService::hasLinkedInstance(const QString& instanceId) const
 
 bool InstanceSyncService::linkInstances(const QString& firstId, const QString& secondId, QString* error)
 {
-    if (!m_instances || !m_instances->getInstanceById(firstId) || !m_instances->getInstanceById(secondId)) {
-        if (error)
+    if (m_instances == nullptr || m_instances->getInstanceById(firstId) == nullptr
+        || m_instances->getInstanceById(secondId) == nullptr) {
+        if (error != nullptr) {
             *error = tr("One of the selected instances no longer exists.");
+        }
         return false;
     }
     if (firstId == secondId) {
-        if (error)
+        if (error != nullptr) {
             *error = tr("Choose two different instances.");
+        }
         return false;
     }
 
@@ -92,8 +102,9 @@ bool InstanceSyncService::linkInstances(const QString& firstId, const QString& s
         const bool intersects = group.contains(firstId) || group.contains(secondId);
         if (intersects) {
             for (const auto& id : group) {
-                if (!merged.contains(id))
+                if (!merged.contains(id)) {
                     merged.append(id);
+                }
             }
         } else {
             remaining.append(group);
@@ -101,8 +112,9 @@ bool InstanceSyncService::linkInstances(const QString& firstId, const QString& s
     }
 
     if (merged.size() < 2) {
-        if (error)
+        if (error != nullptr) {
             *error = tr("At least two instances are required.");
+        }
         return false;
     }
 
@@ -115,8 +127,9 @@ bool InstanceSyncService::linkInstances(const QString& firstId, const QString& s
 
 void InstanceSyncService::unlinkGroup(int index)
 {
-    if (index < 0 || index >= m_groups.size())
+    if (index < 0 || index >= m_groups.size()) {
         return;
+    }
     m_groups.removeAt(index);
     saveGroups();
 }
@@ -124,40 +137,48 @@ void InstanceSyncService::unlinkGroup(int index)
 void InstanceSyncService::loadGroups()
 {
     m_groups.clear();
-    if (!m_settings)
+    if (m_settings == nullptr) {
         return;
+    }
 
     const auto setting =
         m_settings->getOrRegisterSetting(QStringLiteral("PinnecomnSyncGroups"), QStringLiteral("[]"));
     const auto document = QJsonDocument::fromJson(setting->get().toString().toUtf8());
-    if (!document.isArray())
+    if (!document.isArray()) {
         return;
+    }
 
     for (const auto& value : document.array()) {
-        if (!value.isArray())
+        if (!value.isArray()) {
             continue;
+        }
         QStringList group;
         for (const auto& member : value.toArray()) {
             const auto id = member.toString();
-            if (!id.isEmpty() && !group.contains(id) && m_instances && m_instances->getInstanceById(id))
+            if (!id.isEmpty() && !group.contains(id) && m_instances != nullptr
+                && m_instances->getInstanceById(id) != nullptr) {
                 group.append(id);
+            }
         }
-        if (group.size() > 1)
+        if (group.size() > 1) {
             m_groups.append(group);
+        }
     }
     saveGroups();
 }
 
 void InstanceSyncService::saveGroups()
 {
-    if (!m_settings)
+    if (m_settings == nullptr) {
         return;
+    }
 
     QJsonArray groupsArray;
     for (const auto& group : m_groups) {
         QJsonArray members;
-        for (const auto& id : group)
+        for (const auto& id : group) {
             members.append(id);
+        }
         groupsArray.append(members);
     }
     const auto value = QString::fromUtf8(QJsonDocument(groupsArray).toJson(QJsonDocument::Compact));
@@ -167,35 +188,40 @@ void InstanceSyncService::saveGroups()
 void InstanceSyncService::loadSyncedHashes()
 {
     m_syncedHashes.clear();
-    if (!m_settings)
+    if (m_settings == nullptr) {
         return;
+    }
 
     const auto setting =
         m_settings->getOrRegisterSetting(QStringLiteral("PinnecomnSyncedFiles"), QStringLiteral("[]"));
     const auto document = QJsonDocument::fromJson(setting->get().toString().toUtf8());
-    if (!document.isArray())
+    if (!document.isArray()) {
         return;
+    }
 
     for (const auto& value : document.array()) {
         const auto object = value.toObject();
         const auto targetId = object.value(QStringLiteral("target")).toString();
         const auto fileName = object.value(QStringLiteral("file")).toString();
         const auto hash = QByteArray::fromHex(object.value(QStringLiteral("sha256")).toString().toLatin1());
-        if (!targetId.isEmpty() && !fileName.isEmpty() && !hash.isEmpty())
+        if (!targetId.isEmpty() && !fileName.isEmpty() && !hash.isEmpty()) {
             m_syncedHashes.insert(syncedHashKey(targetId, fileName), hash);
+        }
     }
 }
 
 void InstanceSyncService::saveSyncedHashes()
 {
-    if (!m_settings)
+    if (m_settings == nullptr) {
         return;
+    }
 
     QJsonArray entries;
     for (auto it = m_syncedHashes.cbegin(); it != m_syncedHashes.cend(); ++it) {
         const auto separator = it.key().indexOf(QLatin1Char('\n'));
-        if (separator <= 0)
+        if (separator <= 0) {
             continue;
+        }
 
         QJsonObject entry;
         entry.insert(QStringLiteral("target"), it.key().left(separator));
@@ -208,72 +234,80 @@ void InstanceSyncService::saveSyncedHashes()
     m_settings->set(QStringLiteral("PinnecomnSyncedFiles"), value);
 }
 
-QString InstanceSyncService::syncedHashKey(const QString& targetId, const QString& fileName) const
+QString InstanceSyncService::syncedHashKey(const QString& targetId, const QString& fileName)
 {
     return targetId + QLatin1Char('\n') + fileName;
 }
 
-QByteArray InstanceSyncService::hashFile(const QString& path) const
+QByteArray InstanceSyncService::hashFile(const QString& path)
 {
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
+    if (!file.open(QIODevice::ReadOnly)) {
         return {};
+    }
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
     while (!file.atEnd()) {
-        const auto chunk = file.read(1024 * 1024);
-        if (chunk.isEmpty() && file.error() != QFileDevice::NoError)
+        const auto chunk = file.read(static_cast<qint64>(1024) * 1024);
+        if (chunk.isEmpty() && file.error() != QFileDevice::NoError) {
             return {};
+        }
         hash.addData(chunk);
     }
     return hash.result();
 }
 
 bool InstanceSyncService::copyVerifiedFile(const QString& sourcePath, const QString& destinationPath,
-                                           const QByteArray& expectedHash, QString* error) const
+                                           const QByteArray& expectedHash, QString* error)
 {
     QFile source(sourcePath);
     if (!source.open(QIODevice::ReadOnly)) {
-        if (error)
+        if (error != nullptr) {
             *error = source.errorString();
+        }
         return false;
     }
 
     QSaveFile destination(destinationPath);
     if (!destination.open(QIODevice::WriteOnly)) {
-        if (error)
+        if (error != nullptr) {
             *error = destination.errorString();
+        }
         return false;
     }
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
     while (!source.atEnd()) {
-        const auto chunk = source.read(1024 * 1024);
+        const auto chunk = source.read(static_cast<qint64>(1024) * 1024);
         if (chunk.isEmpty() && source.error() != QFileDevice::NoError) {
             destination.cancelWriting();
-            if (error)
+            if (error != nullptr) {
                 *error = source.errorString();
+            }
             return false;
         }
         hash.addData(chunk);
         if (destination.write(chunk) != chunk.size()) {
             destination.cancelWriting();
-            if (error)
+            if (error != nullptr) {
                 *error = destination.errorString();
+            }
             return false;
         }
     }
 
     if (hash.result() != expectedHash) {
         destination.cancelWriting();
-        if (error)
-            *error = tr("The downloaded mod changed while it was being copied.");
+        if (error != nullptr) {
+            *error = QObject::tr("The downloaded mod changed while it was being copied.");
+        }
         return false;
     }
 
     if (!destination.commit()) {
-        if (error)
+        if (error != nullptr) {
             *error = destination.errorString();
+        }
         return false;
     }
     return true;
@@ -282,8 +316,9 @@ bool InstanceSyncService::copyVerifiedFile(const QString& sourcePath, const QStr
 QStringList InstanceSyncService::membersFor(const QString& instanceId) const
 {
     for (const auto& group : m_groups) {
-        if (group.contains(instanceId))
+        if (group.contains(instanceId)) {
             return group;
+        }
     }
     return {};
 }
@@ -293,37 +328,42 @@ bool InstanceSyncService::synchronizeDownloadedMod(const QString& sourceId, cons
     const QString safeFileName = QFileInfo(fileName).fileName();
     if (safeFileName.isEmpty() || safeFileName != fileName
         || !safeFileName.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive)) {
-        if (error)
+        if (error != nullptr) {
             *error = tr("Only downloaded JAR mods can be synchronized.");
+        }
         return false;
     }
 
     const auto members = membersFor(sourceId);
     if (members.size() < 2) {
-        if (error)
+        if (error != nullptr) {
             *error = tr("The source instance is not linked to another instance.");
+        }
         return false;
     }
 
-    auto* sourceInstance = m_instances ? m_instances->getInstanceById(sourceId) : nullptr;
-    if (!sourceInstance || sourceInstance->modsRoot().isEmpty()) {
-        if (error)
+    auto* sourceInstance = m_instances != nullptr ? m_instances->getInstanceById(sourceId) : nullptr;
+    if (sourceInstance == nullptr || sourceInstance->modsRoot().isEmpty()) {
+        if (error != nullptr) {
             *error = tr("The source instance or its mods folder is unavailable.");
+        }
         return false;
     }
 
     const QString sourcePath = QDir(sourceInstance->modsRoot()).filePath(safeFileName);
     const QFileInfo sourceInfo(sourcePath);
     if (!sourceInfo.isFile() || sourceInfo.isSymLink()) {
-        if (error)
+        if (error != nullptr) {
             *error = tr("The downloaded mod file is not a regular file.");
+        }
         return false;
     }
 
     const QByteArray sourceHash = hashFile(sourcePath);
     if (sourceHash.isEmpty()) {
-        if (error)
+        if (error != nullptr) {
             *error = tr("Could not calculate the downloaded mod's SHA-256 hash.");
+        }
         return false;
     }
 
@@ -339,11 +379,12 @@ bool InstanceSyncService::synchronizeDownloadedMod(const QString& sourceId, cons
     }
 
     for (const auto& targetId : members) {
-        if (targetId == sourceId)
+        if (targetId == sourceId) {
             continue;
+        }
 
         auto* targetInstance = m_instances->getInstanceById(targetId);
-        if (!targetInstance || targetInstance->modsRoot().isEmpty()) {
+        if (targetInstance == nullptr || targetInstance->modsRoot().isEmpty()) {
             allSucceeded = false;
             emit syncError(sourceId, safeFileName, tr("A linked instance or its mods folder is unavailable."));
             continue;
@@ -402,10 +443,12 @@ bool InstanceSyncService::synchronizeDownloadedMod(const QString& sourceId, cons
         emit modSynchronized(sourceId, targetId, safeFileName);
     }
 
-    if (hashesChanged)
+    if (hashesChanged) {
         saveSyncedHashes();
+    }
 
-    if (!allSucceeded && error)
+    if (!allSucceeded && error != nullptr) {
         *error = tr("Some linked instances could not be updated. Check the sync status for details.");
+    }
     return allSucceeded;
 }
