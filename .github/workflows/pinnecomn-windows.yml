@@ -40,7 +40,7 @@ jobs:
     env:
       ARTIFACT_NAME: Windows-MSVC-Qt6
       BUILD_PLATFORM: pinnecomn
-      BUILD_TYPE: \${{ inputs.build-type || 'Release' }}
+      BUILD_TYPE: ${{ inputs.build-type || 'Release' }}
       CMAKE_PRESET: windows_msvc
       CI_HAS_ACCESS_TO_AZURE: ""
 
@@ -58,7 +58,7 @@ jobs:
         id: setup-dependencies
         uses: ./.github/actions/setup-dependencies
         with:
-          build-type: \${{ env.BUILD_TYPE }}
+          build-type: ${{ env.BUILD_TYPE }}
           artifact-name: Windows-MSVC
           msystem: ""
           vcvars-arch: amd64
@@ -82,10 +82,10 @@ jobs:
       - name: Package Windows installer and portable build
         uses: ./.github/actions/package/windows
         with:
-          version: \${{ steps.short-version.outputs.version }}
-          build-type: \${{ env.BUILD_TYPE }}
+          version: ${{ steps.short-version.outputs.version }}
+          build-type: ${{ env.BUILD_TYPE }}
           artifact-name: Windows-MSVC
           msystem: ""
-          azure-client-id: \${{ secrets.AZURE_CLIENT_ID || '' }}
-          azure-tenant-id: \${{ secrets.AZURE_TENANT_ID || '' }}
-          azure-subscription-id: \${{ secrets.AZURE_SUBSCRIPTION_ID || '' }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID || '' }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID || '' }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || '' }}
