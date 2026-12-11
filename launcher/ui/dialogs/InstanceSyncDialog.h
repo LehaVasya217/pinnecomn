@@ -7,14 +7,13 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QListWidget;
-class InstanceList;
 class InstanceSyncService;
 
 class InstanceSyncDialog final : public QDialog {
     Q_OBJECT
 
 public:
-    explicit InstanceSyncDialog(InstanceSyncService* service, InstanceList* instances, QWidget* parent = nullptr);
+    explicit InstanceSyncDialog(InstanceSyncService* service, QWidget* parent = nullptr);
 
 private slots:
     void refresh();
@@ -23,7 +22,6 @@ private slots:
 
 private:
     InstanceSyncService* m_service = nullptr;
-    InstanceList* m_instances = nullptr;
     QCheckBox* m_enabled = nullptr;
     QComboBox* m_firstInstance = nullptr;
     QComboBox* m_secondInstance = nullptr;

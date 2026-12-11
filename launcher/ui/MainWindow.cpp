@@ -186,7 +186,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->fileMenu->addSeparator();
     ui->fileMenu->addAction(syncInstancesAction);
     connect(syncInstancesAction, &QAction::triggered, this, [this, syncService] {
-        InstanceSyncDialog dialog(syncService, APPLICATION->instances(), this);
+        InstanceSyncDialog dialog(syncService, this);
         dialog.exec();
     });
 

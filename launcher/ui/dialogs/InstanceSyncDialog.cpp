@@ -2,7 +2,6 @@
 #include "InstanceSyncDialog.h"
 
 #include "InstanceSyncService.h"
-#include "InstanceList.h"
 
 #include <QAbstractAnimation>
 #include <QCheckBox>
@@ -17,8 +16,8 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceList* instances, QWidget* parent)
-    : QDialog(parent), m_service(service), m_instances(instances)
+InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, QWidget* parent)
+    : QDialog(parent), m_service(service)
 {
     setWindowTitle(tr("Synchronized mod lists"));
     setObjectName(QStringLiteral("PinnecomnFeatureDialog"));
