@@ -41,6 +41,9 @@
  */
 
 #include "Application.h"
+#include "ModSyncManager.h"
+#include "net/ProviderProxyFactory.h"
+#include "net/ProviderProxyManager.h"
 #include "BuildConfig.h"
 
 #include "DataMigrationTask.h"
@@ -96,6 +99,9 @@
 #include <QLibraryInfo>
 #include <QList>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkProxyFactory>
+#include <QTimer>
 #include <QStringList>
 #include <QStringLiteral>
 #include <QStyleFactory>
@@ -944,12 +950,25 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     // initialize network access and proxy setup
     {
         m_network.reset(new QNetworkAccessManager());
+        m_providerProxyFactory = new ProviderProxyFactory();
+        m_network->setProxyFactory(m_providerProxyFactory);
+
         QString proxyTypeStr = settings()->get("ProxyType").toString();
         QString addr = settings()->get("ProxyAddr").toString();
         int port = settings()->get("ProxyPort").value<qint16>();
         QString user = settings()->get("ProxyUser").toString();
         QString pass = settings()->get("ProxyPass").toString();
         updateProxySettings(proxyTypeStr, addr, port, user, pass);
+
+        m_providerProxyManager = std::make_unique<ProviderProxyManager>(m_settings.get(), m_providerProxyFactory);
+        if (settings()->get("ProviderProxyAutoStart").toBool()) {
+            QTimer::singleShot(0, this, [this]() {
+                QString error;
+                if (!m_providerProxyManager->startFromSettings(&error)) {
+                    qWarning() << "Could not auto-start the provider proxy:" << error;
+                }
+            });
+        }
         qInfo() << "<> Network done.";
     }
 
@@ -996,6 +1015,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         connect(InstDirSetting.get(), &Setting::SettingChanged, m_instances.get(), &InstanceList::on_InstFolderChanged);
         qInfo() << "Loading Instances...";
         m_instances->loadList();
+        m_modSyncManager = std::make_unique<ModSyncManager>(m_instances.get());
         qInfo() << "<> Instances loaded.";
     }
 
@@ -1782,46 +1802,58 @@ void Application::on_windowClose()
 
 void Application::updateProxySettings(QString proxyTypeStr, QString addr, int port, QString user, QString password)
 {
-    // Set the application proxy settings.
+    QNetworkProxy proxy(QNetworkProxy::NoProxy);
+
     if (proxyTypeStr == "SOCKS5") {
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::Socks5Proxy, addr, port, user, password));
+        proxy = QNetworkProxy(QNetworkProxy::Socks5Proxy, addr, static_cast<quint16>(port), user, password);
+        QNetworkProxyFactory::setUseSystemConfiguration(false);
+        QNetworkProxy::setApplicationProxy(proxy);
     } else if (proxyTypeStr == "HTTP") {
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, addr, port, user, password));
+        proxy = QNetworkProxy(QNetworkProxy::HttpProxy, addr, static_cast<quint16>(port), user, password);
+        QNetworkProxyFactory::setUseSystemConfiguration(false);
+        QNetworkProxy::setApplicationProxy(proxy);
     } else if (proxyTypeStr == "None") {
-        // If we have no proxy set, set no proxy and return.
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        QNetworkProxyFactory::setUseSystemConfiguration(false);
+        QNetworkProxy::setApplicationProxy(proxy);
     } else {
-        // If we have "Default" selected, set Qt to use the system proxy settings.
         QNetworkProxyFactory::setUseSystemConfiguration(true);
+        proxy = QNetworkProxy(QNetworkProxy::DefaultProxy);
+    }
+
+    // The per-request factory routes only Modrinth/CurseForge hosts through the
+    // managed local proxy. All other hosts retain this normal proxy setting.
+    if (m_network) {
+        m_network->setProxy(proxy);
+    }
+    if (m_providerProxyFactory) {
+        m_providerProxyFactory->setFallbackProxy(proxy);
     }
 
     qDebug() << "Detecting proxy settings...";
-    QNetworkProxy proxy = QNetworkProxy::applicationProxy();
-    m_network->setProxy(proxy);
-
-    QString proxyDesc;
     if (proxy.type() == QNetworkProxy::NoProxy) {
-        qDebug() << "Using no proxy is an option!";
+        qDebug() << "Using no proxy.";
         return;
     }
+
+    QString proxyDesc;
     switch (proxy.type()) {
         case QNetworkProxy::DefaultProxy:
-            proxyDesc = "Default proxy: ";
+            proxyDesc = "System proxy: ";
             break;
         case QNetworkProxy::Socks5Proxy:
-            proxyDesc = "Socks5 proxy: ";
+            proxyDesc = "SOCKS5 proxy: ";
             break;
         case QNetworkProxy::HttpProxy:
             proxyDesc = "HTTP proxy: ";
             break;
         case QNetworkProxy::HttpCachingProxy:
-            proxyDesc = "HTTP caching: ";
+            proxyDesc = "HTTP caching proxy: ";
             break;
         case QNetworkProxy::FtpCachingProxy:
-            proxyDesc = "FTP caching: ";
+            proxyDesc = "FTP caching proxy: ";
             break;
         default:
-            proxyDesc = "DERP proxy: ";
+            proxyDesc = "Other proxy: ";
             break;
     }
     proxyDesc += QString("%1:%2").arg(proxy.hostName()).arg(proxy.port());

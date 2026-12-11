@@ -40,6 +40,12 @@
 #include <QDialog>
 #include <memory>
 
+class QCheckBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QSpinBox;
+
 #include "ui/pages/BasePage.h"
 
 namespace Ui {
@@ -67,7 +73,16 @@ class ProxyPage : public QWidget, public BasePage {
     void updateCheckboxStuff();
     void applySettings();
     void loadSettings();
+    void buildProviderProxyControls();
+    void saveProviderProxySettings();
 
    private:
     Ui::ProxyPage* ui;
+    QCheckBox* m_providerProxyAutoStart = nullptr;
+    QLineEdit* m_providerProxyExecutable = nullptr;
+    QLineEdit* m_providerProxyConfig = nullptr;
+    QSpinBox* m_providerProxyPort = nullptr;
+    QLabel* m_providerProxyStatus = nullptr;
+    QPushButton* m_providerProxyStart = nullptr;
+    QPushButton* m_providerProxyStop = nullptr;
 };

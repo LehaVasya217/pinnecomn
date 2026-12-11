@@ -74,6 +74,9 @@ class TranslationsModel;
 class ITheme;
 class MCEditTool;
 class ThemeManager;
+class ModSyncManager;
+class ProviderProxyFactory;
+class ProviderProxyManager;
 class IconTheme;
 class BaseInstance;
 
@@ -135,6 +138,9 @@ class Application : public QApplication {
     JavaInstallList* javalist();
 
     InstanceList* instances() const { return m_instances.get(); }
+
+    ModSyncManager* modSyncManager() const { return m_modSyncManager.get(); }
+    ProviderProxyManager* providerProxyManager() const { return m_providerProxyManager.get(); }
 
     IconList* icons() const { return m_icons.get(); }
 
@@ -253,6 +259,8 @@ class Application : public QApplication {
     QDateTime m_startTime;
 
     std::unique_ptr<QNetworkAccessManager> m_network;
+    ProviderProxyFactory* m_providerProxyFactory = nullptr;  // owned by QNetworkAccessManager
+    std::unique_ptr<ProviderProxyManager> m_providerProxyManager;
 
     std::unique_ptr<ExternalUpdater> m_updater;
     std::unique_ptr<AccountList> m_accounts;
@@ -262,6 +270,7 @@ class Application : public QApplication {
 
     std::unique_ptr<SettingsObject> m_settings;
     std::unique_ptr<InstanceList> m_instances;
+    std::unique_ptr<ModSyncManager> m_modSyncManager;
     std::unique_ptr<IconList> m_icons;
     std::unique_ptr<JavaInstallList> m_javalist;
     std::unique_ptr<TranslationsModel> m_translations;
