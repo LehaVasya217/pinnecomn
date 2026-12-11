@@ -369,15 +369,19 @@ bool InstanceSyncService::synchronizeDownloadedMod(const QString& sourceId, cons
             }
 
             const QByteArray targetHash = hashFile(destinationPath);
+            const QByteArray lastSyncedHash = m_syncedHashes.value(hashKey);
             if (targetHash == sourceHash) {
-                if (m_syncedHashes.value(hashKey) != sourceHash) {
+                // An identical file that was never copied by Pinnecomn may be a
+                // user's pre-existing mod. Leave it untracked so future updates
+                // cannot silently overwrite it. Keep the tracking hash only for
+                // copies that Pinnecomn already owns.
+                if (!lastSyncedHash.isEmpty() && lastSyncedHash != sourceHash) {
                     m_syncedHashes.insert(hashKey, sourceHash);
                     hashesChanged = true;
                 }
                 continue;
             }
 
-            const QByteArray lastSyncedHash = m_syncedHashes.value(hashKey);
             if (lastSyncedHash.isEmpty() || targetHash != lastSyncedHash) {
                 allSucceeded = false;
                 emit syncConflict(sourceId, targetId, safeFileName,
