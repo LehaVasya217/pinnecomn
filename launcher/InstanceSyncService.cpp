@@ -330,6 +330,14 @@ bool InstanceSyncService::synchronizeDownloadedMod(const QString& sourceId, cons
     bool allSucceeded = true;
     bool hashesChanged = false;
 
+    // The source is also part of the managed set from this point on. This
+    // allows a later download in another linked instance to update it safely.
+    const QString sourceHashKey = syncedHashKey(sourceId, safeFileName);
+    if (m_syncedHashes.value(sourceHashKey) != sourceHash) {
+        m_syncedHashes.insert(sourceHashKey, sourceHash);
+        hashesChanged = true;
+    }
+
     for (const auto& targetId : members) {
         if (targetId == sourceId)
             continue;
