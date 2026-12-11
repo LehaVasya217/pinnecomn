@@ -230,9 +230,18 @@ private:
 
         m_upstreamBuffer.append(m_upstream->readAll());
         processUpstreamHandshake();
-        if (m_state == SessionState::Relay && !m_upstreamBuffer.isEmpty()) {
-            m_client->write(m_upstreamBuffer);
-            m_upstreamBuffer.clear();
+        if (m_state == SessionState::Relay) {
+            if (!m_upstreamBuffer.isEmpty()) {
+                m_client->write(m_upstreamBuffer);
+                m_upstreamBuffer.clear();
+            }
+            // The application may send its first TLS/HTTP bytes in the same
+            // packet as the SOCKS5 CONNECT request. They were buffered while
+            // the upstream tunnel was being established.
+            if (!m_clientBuffer.isEmpty()) {
+                m_upstream->write(m_clientBuffer);
+                m_clientBuffer.clear();
+            }
         }
     }
 
@@ -476,14 +485,12 @@ bool LocalProxyManager::start(const QString& upstreamHost, quint16 upstreamPort,
 
 void LocalProxyManager::stop()
 {
-    const bool wasRunning = m_relay.isRunning();
+    // LocalSocks5Relay emits the stopped state; do not emit it a second time here.
     m_relay.stop();
     if (m_factoryInstalled)
         restoreNetworkProxy();
     if (m_settings)
         m_settings->set(QStringLiteral("PinnecomnProxyEnabled"), false);
-    if (wasRunning)
-        emit stateChanged(false);
 }
 
 bool LocalProxyManager::isRunning() const
