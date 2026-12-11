@@ -6,6 +6,7 @@
 #include "settings/SettingsObject.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -160,8 +161,11 @@ void InstanceSyncService::rebuildWatchers()
             if (!instance)
                 continue;
 
-            const QString modsPath = QDir::cleanPath(QFileInfo(instance->modsRoot()).absoluteFilePath());
-            if (modsPath.isEmpty() || !QDir().mkpath(modsPath))
+            const QString rawModsPath = instance->modsRoot();
+            if (rawModsPath.isEmpty())
+                continue;
+            const QString modsPath = QDir::cleanPath(QFileInfo(rawModsPath).absoluteFilePath());
+            if (!QDir().mkpath(modsPath))
                 continue;
 
             m_snapshots.insert(id, scanSnapshot(modsPath));
@@ -319,6 +323,7 @@ void InstanceSyncService::processPendingChanges()
     const auto pending = m_pendingInstanceIds;
     m_pendingInstanceIds.clear();
 
+    bool filesStillChanging = false;
     for (const auto& id : pending) {
         auto* instance = m_instances ? m_instances->getInstanceById(id) : nullptr;
         if (!instance)
@@ -326,12 +331,34 @@ void InstanceSyncService::processPendingChanges()
 
         const auto current = scanSnapshot(instance->modsRoot());
         const auto previous = m_snapshots.value(id);
+        auto stableSnapshot = previous;
+        const QDir modsDirectory(instance->modsRoot());
 
         for (auto it = current.cbegin(); it != current.cend(); ++it) {
+            const QFileInfo info(modsDirectory.filePath(it.key()));
+            // Mod installers may create a JAR before they finish writing it.
+            // Wait until its timestamp is stable before copying it to other instances.
+            if (info.lastModified().msecsTo(QDateTime::currentDateTime()) < 1200) {
+                filesStillChanging = true;
+                m_pendingInstanceIds.insert(id);
+                continue;
+            }
+
             const auto previousHash = previous.value(it.key());
             if (previousHash != it.value())
                 propagateFile(id, it.key(), it.value(), previousHash);
+            stableSnapshot.insert(it.key(), it.value());
         }
-        m_snapshots.insert(id, current);
+
+        for (auto it = stableSnapshot.begin(); it != stableSnapshot.end();) {
+            if (!current.contains(it.key()))
+                it = stableSnapshot.erase(it);
+            else
+                ++it;
+        }
+        m_snapshots.insert(id, stableSnapshot);
     }
+
+    if (filesStillChanging)
+        m_debounce.start();
 }
