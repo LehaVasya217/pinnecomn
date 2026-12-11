@@ -440,7 +440,7 @@ void LocalSocks5Relay::acceptPendingConnections()
 }
 
 LocalProxyManager::LocalProxyManager(QNetworkAccessManager* network, SettingsObject* settings, QObject* parent)
-    : QObject(parent), m_network(network), m_settings(settings), m_relay(this)
+    : QObject(parent), m_network(network), m_settings(settings)
 {
     connect(&m_relay, &LocalSocks5Relay::listeningChanged, this, &LocalProxyManager::stateChanged);
 
