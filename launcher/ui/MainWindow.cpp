@@ -67,6 +67,7 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPropertyAnimation>
+#include <QEasingCurve>
 #include <QAbstractAnimation>
 #include <QShowEvent>
 #include <QShortcut>
@@ -534,7 +535,7 @@ MainWindow::~MainWindow() {}
 void MainWindow::showEvent(QShowEvent* event)
 {
     QMainWindow::showEvent(event);
-    if (m_hasAnimatedShow || isMinimized())
+    if (m_hasAnimatedShow)
         return;
 
     m_hasAnimatedShow = true;
