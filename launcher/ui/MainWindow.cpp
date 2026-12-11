@@ -102,6 +102,8 @@
 #include "ui/dialogs/ExportPackDialog.h"
 #include "ui/dialogs/IconPickerDialog.h"
 #include "ui/dialogs/ImportResourceDialog.h"
+#include "ui/dialogs/InstanceSyncDialog.h"
+#include "InstanceSyncService.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/dialogs/NewsDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
@@ -149,6 +151,18 @@ QString profileInUseFilter(const QString& profile, bool used)
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    auto* syncService = APPLICATION->findChild<InstanceSyncService*>();
+    if (!syncService)
+        syncService = new InstanceSyncService(APPLICATION->instances(), APPLICATION->settings(), APPLICATION);
+
+    auto* syncInstancesAction = new QAction(QIcon::fromTheme("emblem-shared"), tr("Synchronized mod lists…"), this);
+    ui->fileMenu->addSeparator();
+    ui->fileMenu->addAction(syncInstancesAction);
+    connect(syncInstancesAction, &QAction::triggered, this, [this, syncService] {
+        InstanceSyncDialog dialog(syncService, APPLICATION->instances(), this);
+        dialog.exec();
+    });
 
     setWindowIcon(APPLICATION->logo());
     setWindowTitle(APPLICATION->applicationDisplayName());

@@ -12,6 +12,8 @@ set(CORE_SOURCES
     BaseVersionList.cpp
     InstanceList.h
     InstanceList.cpp
+    InstanceSyncService.h
+    InstanceSyncService.cpp
     InstanceTask.h
     InstanceTask.cpp
     LoggedProcess.h
@@ -676,6 +678,8 @@ set(PRISMUPDATER_SOURCES
     net/HeaderProxy.h
     net/RawHeaderProxy.h
 
+    ui/dialogs/InstanceSyncDialog.cpp
+    ui/dialogs/InstanceSyncDialog.h
     ui/dialogs/ProgressDialog.cpp
     ui/dialogs/ProgressDialog.h
     ui/widgets/SubTaskProgressBar.h
