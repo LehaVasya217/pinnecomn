@@ -25,7 +25,7 @@ A reachable upstream SOCKS5 endpoint is required. Starting a local listener alon
 
 ## UI treatment
 
-The new feature dialogs use the active Qt palette, rounded controls, and a short fade-in transition. The existing launcher-wide theme system remains in control of the rest of the application window.
+The feature dialogs and main launcher window use the active Qt palette with rounded inputs, buttons, menus, and toolbar controls. The main window fades in on first show, and feature dialogs use a shorter fade-in transition. Colors remain palette-driven so the selected light or dark theme continues to control the interface.
 
 
 ## Provider credentials for derivative builds
