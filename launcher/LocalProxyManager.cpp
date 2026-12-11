@@ -4,6 +4,8 @@
 #include "settings/SettingsObject.h"
 
 #include <QByteArray>
+#include <QStringList>
+#include <utility>
 #include <QHostAddress>
 #include <QNetworkAccessManager>
 #include <QNetworkProxyFactory>
@@ -424,6 +426,14 @@ LocalProxyManager::LocalProxyManager(QNetworkAccessManager* network, SettingsObj
     : QObject(parent), m_network(network), m_settings(settings), m_relay(this)
 {
     connect(&m_relay, &LocalSocks5Relay::listeningChanged, this, &LocalProxyManager::stateChanged);
+
+    // Re-enable a passwordless relay after restart. Passwords are intentionally
+    // not persisted; authenticated upstreams must be started by the user.
+    if (m_settings && m_settings->get(QStringLiteral("PinnecomnProxyEnabled")).toBool()) {
+        QString error;
+        if (!start(savedUpstreamHost(), savedUpstreamPort(), savedUsername(), QString(), savedLocalPort(), &error))
+            emit proxyError(error);
+    }
 }
 
 bool LocalProxyManager::start(const QString& upstreamHost, quint16 upstreamPort, const QString& username,

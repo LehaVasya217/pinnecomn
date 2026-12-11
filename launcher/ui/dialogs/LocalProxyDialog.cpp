@@ -3,6 +3,8 @@
 
 #include "LocalProxyManager.h"
 
+#include <QAbstractAnimation>
+#include <QFont>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>

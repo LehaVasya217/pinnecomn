@@ -290,7 +290,9 @@ void InstanceSyncService::propagateFile(const QString& sourceId, const QString& 
             }
 
             const auto knownTargetHash = m_snapshots.value(targetId).value(fileName);
-            const bool safeToReplace = !previousSourceHash.isEmpty() && knownTargetHash == previousSourceHash;
+            const bool safeToReplace = !previousSourceHash.isEmpty()
+                                       && knownTargetHash == previousSourceHash
+                                       && targetHash == knownTargetHash;
             if (!safeToReplace) {
                 emit syncConflict(sourceId, targetId, fileName,
                                   tr("A different file with this name already exists. Neither copy was changed."));
