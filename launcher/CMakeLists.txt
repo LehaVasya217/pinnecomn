@@ -10,6 +10,8 @@ set(CORE_SOURCES
     BaseInstaller.cpp
     BaseVersionList.h
     BaseVersionList.cpp
+    ModSyncManager.h
+    ModSyncManager.cpp
     InstanceList.h
     InstanceList.cpp
     InstanceTask.h
@@ -146,6 +148,10 @@ set(NET_SOURCES
     net/ApiUpload.h
     net/NetRequest.cpp
     net/NetRequest.h
+    net/ProviderProxyFactory.h
+    net/ProviderProxyFactory.cpp
+    net/ProviderProxyManager.h
+    net/ProviderProxyManager.cpp
 
     PineconeNetworkCheck.cpp
     PineconeNetworkCheck.h

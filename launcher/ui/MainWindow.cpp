@@ -39,6 +39,7 @@
  */
 
 #include "Application.h"
+#include "ModSyncManager.h"
 #include "BuildConfig.h"
 #include "FileSystem.h"
 
@@ -56,6 +57,11 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QFileDialog>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
+#include <QAbstractAnimation>
+#include <QEasingCurve>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -149,6 +155,28 @@ QString profileInUseFilter(const QString& profile, bool used)
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    // Refined widget styling keeps the active color palette while giving controls
+    // consistent spacing, rounded surfaces and clearer hover/selection states.
+    setStyleSheet(styleSheet() + QStringLiteral(R"QSS(
+        QToolBar { border: 0; spacing: 7px; padding: 5px; }
+        QToolButton { border: 1px solid transparent; border-radius: 8px; padding: 6px 9px; }
+        QToolButton:hover { background: palette(alternate-base); border-color: palette(mid); }
+        QPushButton { border-radius: 7px; padding: 7px 13px; }
+        QPushButton:hover { border-color: #38bdf8; }
+        QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+            border: 1px solid palette(mid); border-radius: 7px; padding: 6px 8px;
+        }
+        QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+            border: 1px solid #38bdf8;
+        }
+        QListView::item { border-radius: 7px; margin: 2px; padding: 5px; }
+        QListView::item:hover { background: palette(alternate-base); }
+        QListView::item:selected { border: 1px solid #38bdf8; }
+        QMenu { border: 1px solid palette(mid); border-radius: 9px; padding: 5px; }
+        QMenu::item { border-radius: 5px; padding: 7px 26px 7px 12px; margin: 2px 4px; }
+        QMenu::item:selected { background: palette(highlight); color: palette(highlighted-text); }
+    )QSS"));
 
     setWindowIcon(APPLICATION->logo());
     setWindowTitle(APPLICATION->applicationDisplayName());
@@ -584,6 +612,91 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
     }
     QMenu myMenu;
     myMenu.addActions(actions);
+
+    if (onInstance && m_selectedInstance && APPLICATION->modSyncManager()) {
+        const QString currentId = m_selectedInstance->id();
+        auto* syncMenu = myMenu.addMenu(tr("Mod synchronization"));
+
+        QAction* linkAction = syncMenu->addAction(tr("Link with another instance…"));
+        connect(linkAction, &QAction::triggered, this, [this, currentId]() {
+            BaseInstance* source = APPLICATION->instances()->getInstanceById(currentId);
+            if (!source) {
+                return;
+            }
+
+            QStringList labels;
+            QHash<QString, QString> idByLabel;
+            for (int i = 0; i < APPLICATION->instances()->count(); ++i) {
+                BaseInstance* candidate = APPLICATION->instances()->at(i);
+                if (!candidate || candidate->id() == currentId || source->isLinkedToInstanceId(candidate->id())) {
+                    continue;
+                }
+                const QString label = QString("%1  (%2)").arg(candidate->name(), candidate->id().left(8));
+                labels.append(label);
+                idByLabel.insert(label, candidate->id());
+            }
+
+            if (labels.isEmpty()) {
+                QMessageBox::information(this, tr("Mod synchronization"),
+                                         tr("There are no other unlinked instances available."));
+                return;
+            }
+
+            bool accepted = false;
+            const QString selected = QInputDialog::getItem(this, tr("Link instances"),
+                                                           tr("Synchronize mods with:"), labels, 0, false, &accepted);
+            if (!accepted || !idByLabel.contains(selected)) {
+                return;
+            }
+
+            BaseInstance* target = APPLICATION->instances()->getInstanceById(idByLabel.value(selected));
+            if (target && APPLICATION->modSyncManager()->linkInstances(source, target)) {
+                QMessageBox::information(this, tr("Mod synchronization"),
+                                         tr("Instances are now linked. New mod files will be copied in both directions."));
+            }
+        });
+
+        QAction* unlinkAction = syncMenu->addAction(tr("Unlink an instance…"));
+        if (m_selectedInstance->getLinkedInstances().isEmpty()) {
+            unlinkAction->setEnabled(false);
+        }
+        connect(unlinkAction, &QAction::triggered, this, [this, currentId]() {
+            BaseInstance* source = APPLICATION->instances()->getInstanceById(currentId);
+            if (!source) {
+                return;
+            }
+
+            QStringList labels;
+            QHash<QString, QString> idByLabel;
+            for (const QString& linkedId : source->getLinkedInstances()) {
+                BaseInstance* linked = APPLICATION->instances()->getInstanceById(linkedId);
+                if (!linked) {
+                    continue;
+                }
+                const QString label = QString("%1  (%2)").arg(linked->name(), linked->id().left(8));
+                labels.append(label);
+                idByLabel.insert(label, linked->id());
+            }
+
+            if (labels.isEmpty()) {
+                QMessageBox::information(this, tr("Mod synchronization"), tr("This instance is not linked."));
+                return;
+            }
+
+            bool accepted = false;
+            const QString selected = QInputDialog::getItem(this, tr("Unlink instances"),
+                                                           tr("Stop synchronizing with:"), labels, 0, false, &accepted);
+            if (!accepted || !idByLabel.contains(selected)) {
+                return;
+            }
+
+            BaseInstance* target = APPLICATION->instances()->getInstanceById(idByLabel.value(selected));
+            if (target && APPLICATION->modSyncManager()->unlinkInstances(source, target)) {
+                QMessageBox::information(this, tr("Mod synchronization"),
+                                         tr("The instances have been unlinked. Existing mod files were not removed."));
+            }
+        });
+    }
     /*
     if (onInstance)
         myMenu.setEnabled(m_selectedInstance->canLaunch());
@@ -1670,6 +1783,19 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
     QString id = current.data(InstanceList::InstanceIDRole).toString();
     m_selectedInstance = APPLICATION->instances()->getInstanceById(id);
     if (m_selectedInstance) {
+        // A short eased fade gives selection changes a subtle sense of continuity.
+        auto* opacity = qobject_cast<QGraphicsOpacityEffect*>(view->graphicsEffect());
+        if (!opacity) {
+            opacity = new QGraphicsOpacityEffect(view);
+            view->setGraphicsEffect(opacity);
+        }
+        auto* fade = new QPropertyAnimation(opacity, "opacity", opacity);
+        fade->setDuration(180);
+        fade->setStartValue(0.84);
+        fade->setEndValue(1.0);
+        fade->setEasingCurve(QEasingCurve::OutCubic);
+        fade->start(QAbstractAnimation::DeleteWhenStopped);
+
         ui->instanceToolBar->setEnabled(true);
         setInstanceActionsEnabled(true);
         ui->actionLaunchInstance->setEnabled(m_selectedInstance->canLaunch());
