@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include <QString>
+
 #include "net/NetJob.h"
 #include "tasks/SequentialTask.h"
 
