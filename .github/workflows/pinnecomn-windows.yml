@@ -1,0 +1,91 @@
+name: Pinnecomn Windows Build
+
+on:
+  push:
+    branches:
+      - feature/sync-proxy-modern-ui
+    paths:
+      - "**.cpp"
+      - "**.h"
+      - "**.ui"
+      - "buildconfig/**"
+      - "cmake/**"
+      - "launcher/**"
+      - "program_info/**"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - ".github/workflows/pinnecomn-windows.yml"
+      - ".github/actions/package/**"
+      - ".github/actions/setup-dependencies/**"
+  workflow_dispatch:
+    inputs:
+      build-type:
+        description: Build configuration
+        type: choice
+        options:
+          - Release
+          - Debug
+        default: Release
+
+permissions: {}
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (MSVC)
+    runs-on: windows-2022
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      ARTIFACT_NAME: Windows-MSVC-Qt6
+      BUILD_PLATFORM: pinnecomn
+      BUILD_TYPE: ${{ inputs.build-type || 'Release' }}
+      CMAKE_PRESET: windows_msvc
+      CI_HAS_ACCESS_TO_AZURE: ""
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Install build dependencies
+        id: setup-dependencies
+        uses: ./.github/actions/setup-dependencies
+        with:
+          build-type: ${{ env.BUILD_TYPE }}
+          artifact-name: Windows-MSVC
+          msystem: ""
+          vcvars-arch: amd64
+          qt-version: 6.10.2
+
+      - name: Configure
+        run: |
+          cmake --preset "$CMAKE_PRESET" \
+            -DLauncher_BUILD_PLATFORM=pinnecomn \
+            -DLauncher_UPDATER_GITHUB_REPO=https://github.com/LehaVasya217/pinnecomn
+
+      - name: Build
+        run: |
+          cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
+
+      - name: Get build version
+        id: short-version
+        run: |
+          echo "version=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Package Windows installer and portable build
+        uses: ./.github/actions/package/windows
+        with:
+          version: ${{ steps.short-version.outputs.version }}
+          build-type: ${{ env.BUILD_TYPE }}
+          artifact-name: Windows-MSVC
+          msystem: ""
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID || '' }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID || '' }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID || '' }}

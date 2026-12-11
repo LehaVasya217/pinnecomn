@@ -12,6 +12,10 @@ set(CORE_SOURCES
     BaseVersionList.cpp
     InstanceList.h
     InstanceList.cpp
+    InstanceSyncService.h
+    InstanceSyncService.cpp
+    LocalProxyManager.h
+    LocalProxyManager.cpp
     InstanceTask.h
     InstanceTask.cpp
     LoggedProcess.h
@@ -1098,6 +1102,10 @@ SET(LAUNCHER_SOURCES
     ui/pagedialog/PageDialog.h
     ui/dialogs/ProgressDialog.cpp
     ui/dialogs/ProgressDialog.h
+    ui/dialogs/InstanceSyncDialog.cpp
+    ui/dialogs/InstanceSyncDialog.h
+    ui/dialogs/LocalProxyDialog.cpp
+    ui/dialogs/LocalProxyDialog.h
     ui/dialogs/ReviewMessageBox.cpp
     ui/dialogs/ReviewMessageBox.h
     ui/dialogs/VersionSelectDialog.cpp

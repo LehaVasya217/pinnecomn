@@ -66,6 +66,10 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QPropertyAnimation>
+#include <QEasingCurve>
+#include <QAbstractAnimation>
+#include <QShowEvent>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QToolBar>
@@ -102,6 +106,10 @@
 #include "ui/dialogs/ExportPackDialog.h"
 #include "ui/dialogs/IconPickerDialog.h"
 #include "ui/dialogs/ImportResourceDialog.h"
+#include "ui/dialogs/InstanceSyncDialog.h"
+#include "InstanceSyncService.h"
+#include "ui/dialogs/LocalProxyDialog.h"
+#include "LocalProxyManager.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/dialogs/NewsDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
@@ -149,6 +157,50 @@ QString profileInUseFilter(const QString& profile, bool used)
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    setObjectName(QStringLiteral("PinnecomnMainWindow"));
+    setStyleSheet(QStringLiteral(
+        "QMainWindow#PinnecomnMainWindow { background: palette(window); }"
+        "QToolBar { border: none; spacing: 6px; padding: 5px; background: palette(window); }"
+        "QToolBar::separator { width: 1px; margin: 4px 5px; background: palette(mid); }"
+        "QToolButton { border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }"
+        "QToolButton:hover { border-color: palette(mid); background: palette(midlight); }"
+        "QToolButton:checked { background: palette(alternate-base); }"
+        "QMenu { border: 1px solid palette(mid); border-radius: 10px; padding: 5px; }"
+        "QMenu::item { padding: 7px 20px; border-radius: 6px; }"
+        "QMenu::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
+        "QListView { border: none; outline: 0; background: palette(base); alternate-background-color: palette(alternate-base); }"
+        "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { border: 1px solid palette(mid); border-radius: 8px; padding: 6px 8px; }"
+        "QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: palette(highlight); }"
+        "QPushButton { border: 1px solid palette(mid); border-radius: 8px; padding: 7px 12px; }"
+        "QPushButton:hover { border-color: palette(highlight); background: palette(midlight); }"
+        "QProgressBar { border: 1px solid palette(mid); border-radius: 6px; text-align: center; }"
+        "QProgressBar::chunk { border-radius: 5px; background: palette(highlight); }"
+    ));
+
+    auto* syncService = APPLICATION->findChild<InstanceSyncService*>();
+    if (syncService == nullptr) {
+        syncService = new InstanceSyncService(APPLICATION->instances(), APPLICATION->settings(), APPLICATION);
+    }
+
+    auto* syncInstancesAction = new QAction(QIcon::fromTheme("emblem-shared"), tr("Synchronized mod lists…"), this);
+    ui->fileMenu->addSeparator();
+    ui->fileMenu->addAction(syncInstancesAction);
+    connect(syncInstancesAction, &QAction::triggered, this, [this, syncService] {
+        InstanceSyncDialog dialog(syncService, this);
+        dialog.exec();
+    });
+
+    auto* localProxyManager = APPLICATION->findChild<LocalProxyManager*>();
+    if (localProxyManager == nullptr) {
+        localProxyManager = new LocalProxyManager(APPLICATION->network(), APPLICATION->settings(), APPLICATION);
+    }
+    auto* localProxyAction = new QAction(QIcon::fromTheme("network-server"), tr("Local download proxy…"), this);
+    ui->fileMenu->addAction(localProxyAction);
+    connect(localProxyAction, &QAction::triggered, this, [this, localProxyManager] {
+        LocalProxyDialog dialog(localProxyManager, this);
+        dialog.exec();
+    });
 
     setWindowIcon(APPLICATION->logo());
     setWindowTitle(APPLICATION->applicationDisplayName());
@@ -481,6 +533,23 @@ void MainWindow::retranslateUi()
 }
 
 MainWindow::~MainWindow() {}
+
+void MainWindow::showEvent(QShowEvent* event)
+{
+    QMainWindow::showEvent(event);
+    if (m_hasAnimatedShow || isMinimized()) {
+        return;
+    }
+
+    m_hasAnimatedShow = true;
+    setWindowOpacity(0.0);
+    auto* fade = new QPropertyAnimation(this, "windowOpacity", this);
+    fade->setDuration(220);
+    fade->setStartValue(0.0);
+    fade->setEndValue(1.0);
+    fade->setEasingCurve(QEasingCurve::OutCubic);
+    fade->start(QAbstractAnimation::DeleteWhenStopped);
+}
 
 QMenu* MainWindow::createPopupMenu()
 {

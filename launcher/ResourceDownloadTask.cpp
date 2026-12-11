@@ -27,6 +27,8 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/ResourceFolderModel.h"
+#include "minecraft/mod/ModFolderModel.h"
+#include "InstanceSyncService.h"
 
 #include "minecraft/mod/ShaderPackFolderModel.h"
 #include "modplatform/ModIndex.h"
@@ -64,6 +66,18 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
                                            QString downloadReason)
     : m_pack(std::move(pack)), m_pack_version(std::move(version)), m_pack_model(packs)
 {
+    // Capture sync eligibility when the download starts. This excludes downloads
+    // that were already in progress before the user enabled synchronization.
+    if (auto* modFolder = dynamic_cast<ModFolderModel*>(m_pack_model)) {
+        if (auto* instance = modFolder->instance()) {
+            if (auto* syncService = APPLICATION->findChild<InstanceSyncService*>()) {
+                if (syncService->isEnabled() && syncService->hasLinkedInstance(instance->id())) {
+                    m_syncSourceInstanceId = instance->id();
+                }
+            }
+        }
+    }
+
     if (isIndexed) {
         m_update_task.reset(new LocalResourceUpdateTask(m_pack_model->indexDir(), *m_pack, m_pack_version));
         connect(m_update_task.get(), &LocalResourceUpdateTask::hasOldResource, this, &ResourceDownloadTask::hasOldResource);
@@ -110,6 +124,17 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
 void ResourceDownloadTask::downloadSucceeded()
 {
     m_filesNetJob.reset();
+
+    if (!m_syncSourceInstanceId.isEmpty()) {
+        if (auto* syncService = APPLICATION->findChild<InstanceSyncService*>()) {
+            QString syncError;
+            if (!syncService->synchronizeDownloadedMod(m_syncSourceInstanceId, getFilename(), &syncError)
+                && !syncError.isEmpty()) {
+                emit logWarning(tr("The mod was downloaded, but synchronization was incomplete: %1").arg(syncError));
+            }
+        }
+    }
+
     auto oldName = std::get<0>(to_delete);
     auto oldFilename = std::get<1>(to_delete);
 
