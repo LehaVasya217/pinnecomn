@@ -26,3 +26,12 @@ A reachable upstream SOCKS5 endpoint is required. Starting a local listener alon
 ## UI treatment
 
 The new feature dialogs use the active Qt palette, rounded controls, and a short fade-in transition. The existing launcher-wide theme system remains in control of the rest of the application window.
+
+
+## Provider credentials for derivative builds
+
+The fork does not ship the Microsoft, Ely.by, or CurseForge application credentials inherited from upstream. Register and configure your own credentials where you want those login or provider features enabled. For CurseForge, pass your own key at configure time, for example:
+
+\`-DLauncher_CURSEFORGE_API_KEY=YOUR_OWN_KEY\`
+
+An empty key intentionally disables CurseForge API integration; the local proxy cannot replace the provider's API authorization requirements.

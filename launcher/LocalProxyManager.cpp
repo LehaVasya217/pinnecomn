@@ -514,6 +514,9 @@ void LocalProxyManager::installProviderProxyFactory()
 {
     if (!m_network || m_factoryInstalled)
         return;
+    // QNetworkAccessManager ignores its proxy factory when a concrete proxy was
+    // installed with setProxy(). DefaultProxy delegates selection to the factory.
+    m_network->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
     m_network->setProxyFactory(new ProviderProxyFactory(m_relay.localPort(), m_previousProxy));
     m_factoryInstalled = true;
 }
