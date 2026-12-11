@@ -3,6 +3,7 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QListWidget;
@@ -23,6 +24,7 @@ private slots:
 private:
     InstanceSyncService* m_service = nullptr;
     InstanceList* m_instances = nullptr;
+    QCheckBox* m_enabled = nullptr;
     QComboBox* m_firstInstance = nullptr;
     QComboBox* m_secondInstance = nullptr;
     QListWidget* m_groups = nullptr;

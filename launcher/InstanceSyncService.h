@@ -2,22 +2,17 @@
 #pragma once
 
 #include <QByteArray>
-#include <QFileSystemWatcher>
 #include <QHash>
-#include <QSet>
 #include <QObject>
 #include <QStringList>
-#include <QTimer>
 
 class InstanceList;
 class SettingsObject;
 
 /**
- * Keeps mod JARs in explicitly linked instances in sync.
- *
- * Only newly added or changed JAR files are propagated. Existing files are
- * never silently overwritten: an update is applied only when the destination
- * still contains the previous version known to this service.
+ * Mirrors only individual mod JARs after the launcher's mod download task
+ * reports success. It deliberately does not watch instance folders or scan
+ * existing mod lists, so linking two packs never copies either pack's contents.
  */
 class InstanceSyncService final : public QObject {
     Q_OBJECT
@@ -29,37 +24,41 @@ public:
     QString instanceName(const QString& id) const;
     QList<QStringList> groups() const;
 
+    bool isEnabled() const { return m_enabled; }
+    void setEnabled(bool enabled);
+    bool hasLinkedInstance(const QString& instanceId) const;
+
     bool linkInstances(const QString& firstId, const QString& secondId, QString* error = nullptr);
     void unlinkGroup(int index);
 
+    /**
+     * Copies one successfully downloaded mod JAR to the other instances in
+     * the source instance's group. The caller must only invoke this for a
+     * download that began while synchronization was enabled.
+     */
+    bool synchronizeDownloadedMod(const QString& sourceId, const QString& fileName, QString* error = nullptr);
+
 signals:
+    void enabledChanged(bool enabled);
     void modSynchronized(const QString& sourceId, const QString& targetId, const QString& fileName);
     void syncConflict(const QString& sourceId, const QString& targetId, const QString& fileName,
                       const QString& reason);
     void syncError(const QString& instanceId, const QString& fileName, const QString& reason);
 
-private slots:
-    void onDirectoryChanged(const QString& path);
-    void processPendingChanges();
-
 private:
     void loadGroups();
     void saveGroups();
-    void rebuildWatchers();
-    QHash<QString, QByteArray> scanSnapshot(const QString& modsPath) const;
+    void loadSyncedHashes();
+    void saveSyncedHashes();
     QByteArray hashFile(const QString& path) const;
     bool copyVerifiedFile(const QString& sourcePath, const QString& destinationPath,
                           const QByteArray& expectedHash, QString* error) const;
-    void propagateFile(const QString& sourceId, const QString& fileName,
-                       const QByteArray& sourceHash, const QByteArray& previousSourceHash);
+    QString syncedHashKey(const QString& targetId, const QString& fileName) const;
     QStringList membersFor(const QString& instanceId) const;
 
     InstanceList* m_instances = nullptr;
     SettingsObject* m_settings = nullptr;
-    QFileSystemWatcher m_watcher;
-    QTimer m_debounce;
-    QHash<QString, QString> m_watchedDirectories;
-    QHash<QString, QHash<QString, QByteArray>> m_snapshots;
-    QSet<QString> m_pendingInstanceIds;
     QList<QStringList> m_groups;
+    QHash<QString, QByteArray> m_syncedHashes;
+    bool m_enabled = false;
 };

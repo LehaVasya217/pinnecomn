@@ -4,8 +4,9 @@
 #include "InstanceSyncService.h"
 #include "InstanceList.h"
 
-#include <QComboBox>
 #include <QAbstractAnimation>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QFont>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -13,6 +14,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QPropertyAnimation>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceList* instances, QWidget* parent)
@@ -27,14 +29,14 @@ InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceLis
         "QPushButton:hover { border-color: palette(highlight); background: palette(midlight); }"
         "QPushButton:default { border-color: palette(highlight); }"
     ));
-    setMinimumSize(520, 430);
+    setMinimumSize(540, 460);
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(24, 22, 24, 20);
     root->setSpacing(14);
 
-    auto* title = new QLabel(tr("Keep modpacks in sync"), this);
+    auto* title = new QLabel(tr("Synchronize downloaded mods"), this);
     QFont titleFont = title->font();
     titleFont.setPointSize(titleFont.pointSize() + 4);
     titleFont.setBold(true);
@@ -43,11 +45,21 @@ InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceLis
     root->addWidget(title);
 
     auto* description = new QLabel(
-        tr("Link two or more instances. New JAR mods added to any linked instance will be copied to the others."),
+        tr("Link instances to mirror individual mods downloaded through the launcher's Modrinth or CurseForge browser. Existing files and manually copied mods are never scanned or copied."),
         this);
     description->setWordWrap(true);
     description->setProperty("class", "muted");
     root->addWidget(description);
+
+    m_enabled = new QCheckBox(tr("Enable mod synchronization"), this);
+    m_enabled->setChecked(m_service->isEnabled());
+    connect(m_enabled, &QCheckBox::toggled, m_service, &InstanceSyncService::setEnabled);
+    connect(m_service, &InstanceSyncService::enabledChanged, this, [this](bool enabled) {
+        const QSignalBlocker blocker(m_enabled);
+        m_enabled->setChecked(enabled);
+        m_status->setText(enabled ? tr("Synchronization enabled.") : tr("Synchronization paused."));
+    });
+    root->addWidget(m_enabled);
 
     auto* form = new QFormLayout();
     form->setHorizontalSpacing(12);
@@ -63,7 +75,7 @@ InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceLis
     connect(linkButton, &QPushButton::clicked, this, &InstanceSyncDialog::linkSelectedInstances);
     root->addWidget(linkButton);
 
-    auto* groupTitle = new QLabel(tr("Active sync groups"), this);
+    auto* groupTitle = new QLabel(tr("Linked instance groups"), this);
     QFont groupFont = groupTitle->font();
     groupFont.setBold(true);
     groupTitle->setFont(groupFont);
@@ -88,7 +100,7 @@ InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceLis
 
     connect(m_service, &InstanceSyncService::modSynchronized, this,
             [this](const QString&, const QString&, const QString& fileName) {
-                m_status->setText(tr("Synchronized %1").arg(fileName));
+                m_status->setText(tr("Synchronized downloaded mod: %1").arg(fileName));
             });
     connect(m_service, &InstanceSyncService::syncConflict, this,
             [this](const QString&, const QString&, const QString& fileName, const QString& reason) {
@@ -121,8 +133,8 @@ void InstanceSyncDialog::refresh()
         m_secondInstance->addItem(name, id);
     }
 
-    int firstIndex = m_firstInstance->findData(firstId);
-    int secondIndex = m_secondInstance->findData(secondId);
+    const int firstIndex = m_firstInstance->findData(firstId);
+    const int secondIndex = m_secondInstance->findData(secondId);
     if (firstIndex >= 0)
         m_firstInstance->setCurrentIndex(firstIndex);
     if (secondIndex >= 0)
@@ -139,6 +151,9 @@ void InstanceSyncDialog::refresh()
         auto* item = new QListWidgetItem(names.join(QStringLiteral("  ↔  ")), m_groups);
         item->setData(Qt::UserRole, m_groups->count() - 1);
     }
+
+    const QSignalBlocker blocker(m_enabled);
+    m_enabled->setChecked(m_service->isEnabled());
 }
 
 void InstanceSyncDialog::linkSelectedInstances()
@@ -150,13 +165,13 @@ void InstanceSyncDialog::linkSelectedInstances()
         m_status->setText(error);
         return;
     }
-    m_status->setText(tr("Instances linked. New JAR mods will be mirrored automatically."));
+    m_status->setText(tr("Instances linked. Only new mods downloaded while synchronization is enabled will be copied."));
     refresh();
 }
 
 void InstanceSyncDialog::unlinkSelectedGroup()
 {
-    const auto row = m_groups->currentRow();
+    const int row = m_groups->currentRow();
     if (row < 0) {
         m_status->setText(tr("Select a sync group first."));
         return;

@@ -35,3 +35,6 @@ The fork does not ship the Microsoft, Ely.by, or CurseForge application credenti
 \`-DLauncher_CURSEFORGE_API_KEY=YOUR_OWN_KEY\`
 
 An empty key intentionally disables CurseForge API integration; the local proxy cannot replace the provider's API authorization requirements.
+
+
+The implementation is event-driven from `ResourceDownloadTask::downloadSucceeded()`; there is no filesystem watcher for the mods folders.

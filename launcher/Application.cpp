@@ -103,6 +103,7 @@
 #include <QWindow>
 
 #include "InstanceList.h"
+#include "InstanceSyncService.h"
 #include "MTPixmapCache.h"
 
 #include <minecraft/auth/AccountList.h>
@@ -996,6 +997,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         connect(InstDirSetting.get(), &Setting::SettingChanged, m_instances.get(), &InstanceList::on_InstFolderChanged);
         qInfo() << "Loading Instances...";
         m_instances->loadList();
+        new InstanceSyncService(m_instances.get(), m_settings.get(), this);
         qInfo() << "<> Instances loaded.";
     }
 

@@ -6,24 +6,27 @@
 #include "settings/SettingsObject.h"
 
 #include <QCryptographicHash>
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QSaveFile>
 
 InstanceSyncService::InstanceSyncService(InstanceList* instances, SettingsObject* settings, QObject* parent)
     : QObject(parent), m_instances(instances), m_settings(settings)
 {
-    m_debounce.setSingleShot(true);
-    m_debounce.setInterval(650);
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &InstanceSyncService::onDirectoryChanged);
-    connect(&m_debounce, &QTimer::timeout, this, &InstanceSyncService::processPendingChanges);
-
     loadGroups();
-    rebuildWatchers();
+
+    if (m_settings) {
+        // Preserve the enabled state of groups created by an earlier development build.
+        const auto enabledSetting =
+            m_settings->getOrRegisterSetting(QStringLiteral("PinnecomnSyncEnabled"), !m_groups.isEmpty());
+        m_enabled = enabledSetting->get().toBool();
+    }
+
+    loadSyncedHashes();
 }
 
 QStringList InstanceSyncService::instanceIds() const
@@ -52,6 +55,22 @@ QString InstanceSyncService::instanceName(const QString& id) const
 QList<QStringList> InstanceSyncService::groups() const
 {
     return m_groups;
+}
+
+void InstanceSyncService::setEnabled(bool enabled)
+{
+    if (m_enabled == enabled)
+        return;
+
+    m_enabled = enabled;
+    if (m_settings)
+        m_settings->set(QStringLiteral("PinnecomnSyncEnabled"), enabled);
+    emit enabledChanged(enabled);
+}
+
+bool InstanceSyncService::hasLinkedInstance(const QString& instanceId) const
+{
+    return membersFor(instanceId).size() > 1;
 }
 
 bool InstanceSyncService::linkInstances(const QString& firstId, const QString& secondId, QString* error)
@@ -90,7 +109,7 @@ bool InstanceSyncService::linkInstances(const QString& firstId, const QString& s
     remaining.append(merged);
     m_groups = remaining;
     saveGroups();
-    rebuildWatchers();
+    setEnabled(true);
     return true;
 }
 
@@ -100,7 +119,6 @@ void InstanceSyncService::unlinkGroup(int index)
         return;
     m_groups.removeAt(index);
     saveGroups();
-    rebuildWatchers();
 }
 
 void InstanceSyncService::loadGroups()
@@ -109,7 +127,8 @@ void InstanceSyncService::loadGroups()
     if (!m_settings)
         return;
 
-    const auto setting = m_settings->getOrRegisterSetting(QStringLiteral("PinnecomnSyncGroups"), QStringLiteral("[]"));
+    const auto setting =
+        m_settings->getOrRegisterSetting(QStringLiteral("PinnecomnSyncGroups"), QStringLiteral("[]"));
     const auto document = QJsonDocument::fromJson(setting->get().toString().toUtf8());
     if (!document.isArray())
         return;
@@ -145,48 +164,53 @@ void InstanceSyncService::saveGroups()
     m_settings->set(QStringLiteral("PinnecomnSyncGroups"), value);
 }
 
-void InstanceSyncService::rebuildWatchers()
+void InstanceSyncService::loadSyncedHashes()
 {
-    const auto watched = m_watcher.directories();
-    if (!watched.isEmpty())
-        m_watcher.removePaths(watched);
+    m_syncedHashes.clear();
+    if (!m_settings)
+        return;
 
-    m_watchedDirectories.clear();
-    m_snapshots.clear();
-    m_pendingInstanceIds.clear();
+    const auto setting =
+        m_settings->getOrRegisterSetting(QStringLiteral("PinnecomnSyncedFiles"), QStringLiteral("[]"));
+    const auto document = QJsonDocument::fromJson(setting->get().toString().toUtf8());
+    if (!document.isArray())
+        return;
 
-    for (const auto& group : m_groups) {
-        for (const auto& id : group) {
-            auto* instance = m_instances ? m_instances->getInstanceById(id) : nullptr;
-            if (!instance)
-                continue;
-
-            const QString rawModsPath = instance->modsRoot();
-            if (rawModsPath.isEmpty())
-                continue;
-            const QString modsPath = QDir::cleanPath(QFileInfo(rawModsPath).absoluteFilePath());
-            if (!QDir().mkpath(modsPath))
-                continue;
-
-            m_snapshots.insert(id, scanSnapshot(modsPath));
-            m_watchedDirectories.insert(modsPath, id);
-            if (!m_watcher.directories().contains(modsPath))
-                m_watcher.addPath(modsPath);
-        }
+    for (const auto& value : document.array()) {
+        const auto object = value.toObject();
+        const auto targetId = object.value(QStringLiteral("target")).toString();
+        const auto fileName = object.value(QStringLiteral("file")).toString();
+        const auto hash = QByteArray::fromHex(object.value(QStringLiteral("sha256")).toString().toLatin1());
+        if (!targetId.isEmpty() && !fileName.isEmpty() && !hash.isEmpty())
+            m_syncedHashes.insert(syncedHashKey(targetId, fileName), hash);
     }
 }
 
-QHash<QString, QByteArray> InstanceSyncService::scanSnapshot(const QString& modsPath) const
+void InstanceSyncService::saveSyncedHashes()
 {
-    QHash<QString, QByteArray> snapshot;
-    const QDir directory(modsPath);
-    const auto files = directory.entryList({ QStringLiteral("*.jar") }, QDir::Files | QDir::NoSymLinks, QDir::Name);
-    for (const auto& fileName : files) {
-        const auto hash = hashFile(directory.filePath(fileName));
-        if (!hash.isEmpty())
-            snapshot.insert(fileName, hash);
+    if (!m_settings)
+        return;
+
+    QJsonArray entries;
+    for (auto it = m_syncedHashes.cbegin(); it != m_syncedHashes.cend(); ++it) {
+        const auto separator = it.key().indexOf(QLatin1Char('\n'));
+        if (separator <= 0)
+            continue;
+
+        QJsonObject entry;
+        entry.insert(QStringLiteral("target"), it.key().left(separator));
+        entry.insert(QStringLiteral("file"), it.key().mid(separator + 1));
+        entry.insert(QStringLiteral("sha256"), QString::fromLatin1(it.value().toHex()));
+        entries.append(entry);
     }
-    return snapshot;
+
+    const auto value = QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact));
+    m_settings->set(QStringLiteral("PinnecomnSyncedFiles"), value);
+}
+
+QString InstanceSyncService::syncedHashKey(const QString& targetId, const QString& fileName) const
+{
+    return targetId + QLatin1Char('\n') + fileName;
 }
 
 QByteArray InstanceSyncService::hashFile(const QString& path) const
@@ -243,7 +267,7 @@ bool InstanceSyncService::copyVerifiedFile(const QString& sourcePath, const QStr
     if (hash.result() != expectedHash) {
         destination.cancelWriting();
         if (error)
-            *error = tr("The source file changed while it was being copied. It will be checked again.");
+            *error = tr("The downloaded mod changed while it was being copied.");
         return false;
     }
 
@@ -264,103 +288,112 @@ QStringList InstanceSyncService::membersFor(const QString& instanceId) const
     return {};
 }
 
-void InstanceSyncService::propagateFile(const QString& sourceId, const QString& fileName,
-                                        const QByteArray& sourceHash, const QByteArray& previousSourceHash)
+bool InstanceSyncService::synchronizeDownloadedMod(const QString& sourceId, const QString& fileName, QString* error)
 {
-    const auto members = membersFor(sourceId);
-    auto* sourceInstance = m_instances ? m_instances->getInstanceById(sourceId) : nullptr;
-    if (!sourceInstance)
-        return;
+    const QString safeFileName = QFileInfo(fileName).fileName();
+    if (safeFileName.isEmpty() || safeFileName != fileName
+        || !safeFileName.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive)) {
+        if (error)
+            *error = tr("Only downloaded JAR mods can be synchronized.");
+        return false;
+    }
 
-    const QString sourcePath = QDir(sourceInstance->modsRoot()).filePath(fileName);
+    const auto members = membersFor(sourceId);
+    if (members.size() < 2) {
+        if (error)
+            *error = tr("The source instance is not linked to another instance.");
+        return false;
+    }
+
+    auto* sourceInstance = m_instances ? m_instances->getInstanceById(sourceId) : nullptr;
+    if (!sourceInstance || sourceInstance->modsRoot().isEmpty()) {
+        if (error)
+            *error = tr("The source instance or its mods folder is unavailable.");
+        return false;
+    }
+
+    const QString sourcePath = QDir(sourceInstance->modsRoot()).filePath(safeFileName);
+    const QFileInfo sourceInfo(sourcePath);
+    if (!sourceInfo.isFile() || sourceInfo.isSymLink()) {
+        if (error)
+            *error = tr("The downloaded mod file is not a regular file.");
+        return false;
+    }
+
+    const QByteArray sourceHash = hashFile(sourcePath);
+    if (sourceHash.isEmpty()) {
+        if (error)
+            *error = tr("Could not calculate the downloaded mod's SHA-256 hash.");
+        return false;
+    }
+
+    bool allSucceeded = true;
+    bool hashesChanged = false;
+
     for (const auto& targetId : members) {
         if (targetId == sourceId)
             continue;
 
         auto* targetInstance = m_instances->getInstanceById(targetId);
-        if (!targetInstance)
+        if (!targetInstance || targetInstance->modsRoot().isEmpty()) {
+            allSucceeded = false;
+            emit syncError(sourceId, safeFileName, tr("A linked instance or its mods folder is unavailable."));
             continue;
+        }
 
-        const QString destinationPath = QDir(targetInstance->modsRoot()).filePath(fileName);
-        if (QFileInfo::exists(destinationPath)) {
-            const auto targetHash = hashFile(destinationPath);
+        const QString modsPath = targetInstance->modsRoot();
+        if (!QDir().mkpath(modsPath)) {
+            allSucceeded = false;
+            emit syncError(sourceId, safeFileName, tr("Could not create the target mods folder."));
+            continue;
+        }
+
+        const QString destinationPath = QDir(modsPath).filePath(safeFileName);
+        const QFileInfo destinationInfo(destinationPath);
+        const QString hashKey = syncedHashKey(targetId, safeFileName);
+
+        if (destinationInfo.exists() || destinationInfo.isSymLink()) {
+            if (!destinationInfo.isFile() || destinationInfo.isSymLink()) {
+                allSucceeded = false;
+                emit syncConflict(sourceId, targetId, safeFileName,
+                                  tr("A non-regular file already uses this name. It was left untouched."));
+                continue;
+            }
+
+            const QByteArray targetHash = hashFile(destinationPath);
             if (targetHash == sourceHash) {
-                m_snapshots[targetId].insert(fileName, sourceHash);
+                if (m_syncedHashes.value(hashKey) != sourceHash) {
+                    m_syncedHashes.insert(hashKey, sourceHash);
+                    hashesChanged = true;
+                }
                 continue;
             }
 
-            const auto knownTargetHash = m_snapshots.value(targetId).value(fileName);
-            const bool safeToReplace = !previousSourceHash.isEmpty()
-                                       && knownTargetHash == previousSourceHash
-                                       && targetHash == knownTargetHash;
-            if (!safeToReplace) {
-                emit syncConflict(sourceId, targetId, fileName,
-                                  tr("A different file with this name already exists. Neither copy was changed."));
+            const QByteArray lastSyncedHash = m_syncedHashes.value(hashKey);
+            if (lastSyncedHash.isEmpty() || targetHash != lastSyncedHash) {
+                allSucceeded = false;
+                emit syncConflict(sourceId, targetId, safeFileName,
+                                  tr("A different mod with this name already exists. It was not overwritten."));
                 continue;
             }
         }
 
-        QString error;
-        if (!copyVerifiedFile(sourcePath, destinationPath, sourceHash, &error)) {
-            emit syncError(sourceId, fileName, error);
+        QString copyError;
+        if (!copyVerifiedFile(sourcePath, destinationPath, sourceHash, &copyError)) {
+            allSucceeded = false;
+            emit syncError(sourceId, safeFileName, copyError);
             continue;
         }
 
-        m_snapshots[targetId].insert(fileName, sourceHash);
-        emit modSynchronized(sourceId, targetId, fileName);
-    }
-}
-
-void InstanceSyncService::onDirectoryChanged(const QString& path)
-{
-    const auto id = m_watchedDirectories.value(QDir::cleanPath(path));
-    if (id.isEmpty())
-        return;
-    m_pendingInstanceIds.insert(id);
-    m_debounce.start();
-}
-
-void InstanceSyncService::processPendingChanges()
-{
-    const auto pending = m_pendingInstanceIds;
-    m_pendingInstanceIds.clear();
-
-    bool filesStillChanging = false;
-    for (const auto& id : pending) {
-        auto* instance = m_instances ? m_instances->getInstanceById(id) : nullptr;
-        if (!instance)
-            continue;
-
-        const auto current = scanSnapshot(instance->modsRoot());
-        const auto previous = m_snapshots.value(id);
-        auto stableSnapshot = previous;
-        const QDir modsDirectory(instance->modsRoot());
-
-        for (auto it = current.cbegin(); it != current.cend(); ++it) {
-            const QFileInfo info(modsDirectory.filePath(it.key()));
-            // Mod installers may create a JAR before they finish writing it.
-            // Wait until its timestamp is stable before copying it to other instances.
-            if (info.lastModified().msecsTo(QDateTime::currentDateTime()) < 1200) {
-                filesStillChanging = true;
-                m_pendingInstanceIds.insert(id);
-                continue;
-            }
-
-            const auto previousHash = previous.value(it.key());
-            if (previousHash != it.value())
-                propagateFile(id, it.key(), it.value(), previousHash);
-            stableSnapshot.insert(it.key(), it.value());
-        }
-
-        for (auto it = stableSnapshot.begin(); it != stableSnapshot.end();) {
-            if (!current.contains(it.key()))
-                it = stableSnapshot.erase(it);
-            else
-                ++it;
-        }
-        m_snapshots.insert(id, stableSnapshot);
+        m_syncedHashes.insert(hashKey, sourceHash);
+        hashesChanged = true;
+        emit modSynchronized(sourceId, targetId, safeFileName);
     }
 
-    if (filesStillChanging)
-        m_debounce.start();
+    if (hashesChanged)
+        saveSyncedHashes();
+
+    if (!allSucceeded && error)
+        *error = tr("Some linked instances could not be updated. Check the sync status for details.");
+    return allSucceeded;
 }
