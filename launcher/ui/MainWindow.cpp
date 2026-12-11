@@ -104,6 +104,8 @@
 #include "ui/dialogs/ImportResourceDialog.h"
 #include "ui/dialogs/InstanceSyncDialog.h"
 #include "InstanceSyncService.h"
+#include "ui/dialogs/LocalProxyDialog.h"
+#include "LocalProxyManager.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/dialogs/NewsDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
@@ -161,6 +163,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->fileMenu->addAction(syncInstancesAction);
     connect(syncInstancesAction, &QAction::triggered, this, [this, syncService] {
         InstanceSyncDialog dialog(syncService, APPLICATION->instances(), this);
+        dialog.exec();
+    });
+
+    auto* localProxyManager = APPLICATION->findChild<LocalProxyManager*>();
+    if (!localProxyManager)
+        localProxyManager = new LocalProxyManager(APPLICATION->network(), APPLICATION->settings(), APPLICATION);
+    auto* localProxyAction = new QAction(QIcon::fromTheme("network-server"), tr("Local download proxy…"), this);
+    ui->fileMenu->addAction(localProxyAction);
+    connect(localProxyAction, &QAction::triggered, this, [this, localProxyManager] {
+        LocalProxyDialog dialog(localProxyManager, this);
         dialog.exec();
     });
 
