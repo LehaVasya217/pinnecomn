@@ -397,6 +397,8 @@ void LocalSocks5Relay::stop()
             session->deleteLater();
     }
     m_sessions.clear();
+    m_password.clear();
+    m_username.clear();
     emit listeningChanged(false);
 }
 

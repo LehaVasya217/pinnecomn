@@ -18,6 +18,14 @@ LocalProxyDialog::LocalProxyDialog(LocalProxyManager* manager, QWidget* parent)
     : QDialog(parent), m_manager(manager)
 {
     setWindowTitle(tr("Local download proxy"));
+    setObjectName(QStringLiteral("PinnecomnFeatureDialog"));
+    setStyleSheet(QStringLiteral(
+        "QDialog#PinnecomnFeatureDialog { background: palette(window); }"
+        "QLineEdit, QSpinBox { border: 1px solid palette(mid); border-radius: 8px; padding: 6px; }"
+        "QPushButton { border: 1px solid palette(mid); border-radius: 8px; padding: 8px 14px; }"
+        "QPushButton:hover { border-color: palette(highlight); background: palette(midlight); }"
+        "QPushButton:default { border-color: palette(highlight); }"
+    ));
     setMinimumWidth(500);
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
@@ -29,6 +37,7 @@ LocalProxyDialog::LocalProxyDialog(LocalProxyManager* manager, QWidget* parent)
     QFont titleFont = title->font();
     titleFont.setPointSize(titleFont.pointSize() + 4);
     titleFont.setBold(true);
+    title->setObjectName(QStringLiteral("FeatureTitle"));
     title->setFont(titleFont);
     root->addWidget(title);
 

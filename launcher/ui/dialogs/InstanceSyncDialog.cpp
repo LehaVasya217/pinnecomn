@@ -5,6 +5,8 @@
 #include "InstanceList.h"
 
 #include <QComboBox>
+#include <QAbstractAnimation>
+#include <QFont>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -17,6 +19,14 @@ InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceLis
     : QDialog(parent), m_service(service), m_instances(instances)
 {
     setWindowTitle(tr("Synchronized mod lists"));
+    setObjectName(QStringLiteral("PinnecomnFeatureDialog"));
+    setStyleSheet(QStringLiteral(
+        "QDialog#PinnecomnFeatureDialog { background: palette(window); }"
+        "QComboBox, QListWidget { border: 1px solid palette(mid); border-radius: 8px; padding: 6px; }"
+        "QPushButton { border: 1px solid palette(mid); border-radius: 8px; padding: 8px 14px; }"
+        "QPushButton:hover { border-color: palette(highlight); background: palette(midlight); }"
+        "QPushButton:default { border-color: palette(highlight); }"
+    ));
     setMinimumSize(520, 430);
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
@@ -28,6 +38,7 @@ InstanceSyncDialog::InstanceSyncDialog(InstanceSyncService* service, InstanceLis
     QFont titleFont = title->font();
     titleFont.setPointSize(titleFont.pointSize() + 4);
     titleFont.setBold(true);
+    title->setObjectName(QStringLiteral("FeatureTitle"));
     title->setFont(titleFont);
     root->addWidget(title);
 
