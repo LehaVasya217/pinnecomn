@@ -115,6 +115,7 @@ public:
         connect(m_upstream, &QTcpSocket::readyRead, this, [this] { onUpstreamData(); });
         connect(m_upstream, &QTcpSocket::connected, this, [this] { beginUpstreamHandshake(); });
         connect(m_client, &QTcpSocket::disconnected, this, [this] { closeSession(); });
+        connect(m_upstream, &QTcpSocket::disconnected, this, [this] { closeSession(); });
         connect(m_upstream, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
             if (m_state != SessionState::Relay && m_state != SessionState::Closed)
                 fail(0x04);
@@ -366,6 +367,11 @@ bool LocalSocks5Relay::start(const QString& upstreamHost, quint16 upstreamPort, 
     if (upstreamHost.trimmed().isEmpty() || upstreamPort == 0) {
         if (error)
             *error = tr("Enter a valid upstream SOCKS5 host and port.");
+        return false;
+    }
+    if (username.isEmpty() && !password.isEmpty()) {
+        if (error)
+            *error = tr("A SOCKS5 password requires a username.");
         return false;
     }
     if (username.toUtf8().size() > 255 || password.toUtf8().size() > 255) {
