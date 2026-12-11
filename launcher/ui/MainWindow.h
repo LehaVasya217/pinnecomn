@@ -60,6 +60,7 @@ class BaseProfilerFactory;
 class InstanceView;
 class KonamiCode;
 class InstanceTask;
+class QShowEvent;
 class LabeledToolButton;
 
 namespace Ui {
@@ -75,6 +76,7 @@ class MainWindow : public QMainWindow {
     bool eventFilter(QObject* obj, QEvent* ev) override;
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
     void checkInstancePathForProblems();
 
@@ -234,6 +236,7 @@ class MainWindow : public QMainWindow {
 
    private:
     Ui::MainWindow* ui;
+    bool m_hasAnimatedShow = false;
     // these are managed by Qt's memory management model!
     InstanceView* view = nullptr;
     InstanceProxyModel* proxymodel = nullptr;
