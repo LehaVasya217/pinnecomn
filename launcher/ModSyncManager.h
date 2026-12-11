@@ -2,6 +2,8 @@
 #pragma once
 
 #include <QObject>
+#include <QByteArray>
+#include <QStringList>
 #include <QFileSystemWatcher>
 #include <QHash>
 #include <QSet>
@@ -33,6 +35,7 @@ signals:
 
 private slots:
     void onDirectoryChanged(const QString& path);
+    void onFileChanged(const QString& path);
     void processPendingSync();
 
 private:
@@ -48,5 +51,6 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QHash<QString, QString> m_pathToInstanceId;
+    QHash<QString, QString> m_filePathToInstanceId;
     QSet<QString> m_pendingInstanceIds;
 };

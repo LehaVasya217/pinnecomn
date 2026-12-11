@@ -22,6 +22,7 @@ ModSyncManager::ModSyncManager(InstanceList* instances, QObject* parent)
     m_debounce.setInterval(650);
 
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &ModSyncManager::onDirectoryChanged);
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &ModSyncManager::onFileChanged);
     connect(&m_debounce, &QTimer::timeout, this, &ModSyncManager::processPendingSync);
 
     if (m_instances) {
@@ -79,10 +80,15 @@ bool ModSyncManager::unlinkInstances(BaseInstance* first, BaseInstance* second)
 void ModSyncManager::rebuildWatchers()
 {
     const auto oldDirectories = m_watcher.directories();
+    const auto oldFiles = m_watcher.files();
     if (!oldDirectories.isEmpty()) {
         m_watcher.removePaths(oldDirectories);
     }
+    if (!oldFiles.isEmpty()) {
+        m_watcher.removePaths(oldFiles);
+    }
     m_pathToInstanceId.clear();
+    m_filePathToInstanceId.clear();
 
     if (!m_instances) {
         return;
@@ -94,13 +100,26 @@ void ModSyncManager::rebuildWatchers()
             continue;
         }
 
-        const QString modsPath = QDir(instance->modsRoot()).absolutePath();
-        if (!QDir(modsPath).exists()) {
+        const QDir modsDir(instance->modsRoot());
+        const QString modsPath = modsDir.absolutePath();
+        if (!modsDir.exists()) {
             continue;
         }
 
         if (m_watcher.addPath(modsPath)) {
             m_pathToInstanceId.insert(QDir::cleanPath(modsPath), instance->id());
+        }
+
+        // Watching the actual jar files helps us wait for the installer to finish
+        // writing a file instead of reacting only to its initial directory entry.
+        QDirIterator iterator(modsPath, QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+                              QDirIterator::Subdirectories);
+        while (iterator.hasNext()) {
+            const QString filePath = iterator.next();
+            const QString relativePath = modsDir.relativeFilePath(filePath);
+            if (isModFile(relativePath) && m_watcher.addPath(filePath)) {
+                m_filePathToInstanceId.insert(QDir::cleanPath(QFileInfo(filePath).absoluteFilePath()), instance->id());
+            }
         }
     }
 }
@@ -113,8 +132,20 @@ void ModSyncManager::onDirectoryChanged(const QString& path)
         scheduleSync(*it);
     }
 
-    // Some platforms temporarily drop a watched directory after filesystem changes.
-    if (QDir(path).exists() && !m_watcher.directories().contains(path)) {
+    // Rebuild file watches so newly added mods are monitored while their contents finish downloading.
+    rebuildWatchers();
+}
+
+void ModSyncManager::onFileChanged(const QString& path)
+{
+    const auto key = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    const auto it = m_filePathToInstanceId.constFind(key);
+    if (it != m_filePathToInstanceId.cend()) {
+        scheduleSync(*it);
+    }
+
+    // QFileSystemWatcher may drop a file watch after a write or atomic replacement.
+    if (QFileInfo::exists(path) && !m_watcher.files().contains(path)) {
         m_watcher.addPath(path);
     }
 }
