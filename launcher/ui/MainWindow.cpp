@@ -535,7 +535,7 @@ MainWindow::~MainWindow() {}
 void MainWindow::showEvent(QShowEvent* event)
 {
     QMainWindow::showEvent(event);
-    if (m_hasAnimatedShow)
+    if (m_hasAnimatedShow || isMinimized())
         return;
 
     m_hasAnimatedShow = true;
